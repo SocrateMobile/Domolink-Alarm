@@ -1,5 +1,5 @@
 DOMAIN = "domolink_alarm"
-VERSION = "3.0.4"
+VERSION = "3.0.5"
 
 CONF_NAME = "name"
 DEFAULT_NAME = "Domolink Alarm"

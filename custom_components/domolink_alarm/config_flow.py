@@ -307,6 +307,7 @@ class DomolinkAlarmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Step 3: Configure logic and delays."""
         if user_input is not None:
             self.data.update(user_input)
+            self.data.setdefault(CONF_PROXIMITY_SENSOR, "")
             return await self.async_step_mqtt()
 
         return self.async_show_form(
@@ -325,7 +326,7 @@ class DomolinkAlarmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Optional(CONF_GEOFENCE_AUTO_ARM, default=DEFAULT_GEOFENCE_AUTO_ARM): bool,
                     vol.Optional(CONF_GEOFENCE_REMINDER, default=DEFAULT_GEOFENCE_REMINDER): bool,
                     vol.Optional(CONF_GEOFENCE_REMINDER_DELAY, default=DEFAULT_GEOFENCE_REMINDER_DELAY): int,
-                    vol.Optional(CONF_PROXIMITY_SENSOR, default=""): selector.EntitySelector(
+                    vol.Optional(CONF_PROXIMITY_SENSOR): selector.EntitySelector(
                         selector.EntitySelectorConfig(domain="proximity")
                     ),
                     vol.Optional(CONF_GEOFENCE_APPROACH_REMINDER, default=DEFAULT_GEOFENCE_APPROACH_REMINDER): bool,
@@ -554,7 +555,16 @@ class DomolinkAlarmOptionsFlow(config_entries.OptionsFlow):
         """Step 3: Configure logic and delays."""
         if user_input is not None:
             self.options.update(user_input)
+            if CONF_PROXIMITY_SENSOR not in user_input:
+                self.options[CONF_PROXIMITY_SENSOR] = ""
             return await self.async_step_mqtt()
+
+        prox_val = self.options.get(CONF_PROXIMITY_SENSOR)
+        prox_key = (
+            vol.Optional(CONF_PROXIMITY_SENSOR, description={"suggested_value": prox_val})
+            if prox_val
+            else vol.Optional(CONF_PROXIMITY_SENSOR)
+        )
 
         return self.async_show_form(
             step_id="logic",
@@ -572,7 +582,7 @@ class DomolinkAlarmOptionsFlow(config_entries.OptionsFlow):
                     vol.Optional(CONF_GEOFENCE_AUTO_ARM, default=self.options.get(CONF_GEOFENCE_AUTO_ARM, DEFAULT_GEOFENCE_AUTO_ARM)): bool,
                     vol.Optional(CONF_GEOFENCE_REMINDER, default=self.options.get(CONF_GEOFENCE_REMINDER, DEFAULT_GEOFENCE_REMINDER)): bool,
                     vol.Optional(CONF_GEOFENCE_REMINDER_DELAY, default=self.options.get(CONF_GEOFENCE_REMINDER_DELAY, DEFAULT_GEOFENCE_REMINDER_DELAY)): int,
-                    vol.Optional(CONF_PROXIMITY_SENSOR, default=self.options.get(CONF_PROXIMITY_SENSOR, "")): selector.EntitySelector(
+                    prox_key: selector.EntitySelector(
                         selector.EntitySelectorConfig(domain="proximity")
                     ),
                     vol.Optional(CONF_GEOFENCE_APPROACH_REMINDER, default=self.options.get(CONF_GEOFENCE_APPROACH_REMINDER, DEFAULT_GEOFENCE_APPROACH_REMINDER)): bool,
