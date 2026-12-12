@@ -1,5 +1,8 @@
 DOMAIN = "domolink_alarm"
-VERSION = "3.0.5"
+VERSION = "3.0.6"
+
+CONF_SHOW_SIDEBAR_PANEL = "show_sidebar_panel"
+DEFAULT_SHOW_SIDEBAR_PANEL = True
 
 CONF_NAME = "name"
 DEFAULT_NAME = "Domolink Alarm"

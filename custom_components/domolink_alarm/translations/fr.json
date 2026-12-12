@@ -6,6 +6,7 @@
                 "description": "Sélectionnez vos capteurs et dispositifs.",
                 "data": {
                     "name": "Nom de l'alarme",
+                    "show_sidebar_panel": "Afficher le panneau dans la barre latérale",
                     "opening_sensors": "Capteurs d'ouverture",
                     "opening_sensors_labels": "Étiquettes (Capteurs d'ouverture)",
                     "motion_sensors": "Capteurs de mouvement",
@@ -142,6 +143,7 @@
                 "title": "Configuration de Domolink Alarm (1/3)",
                 "data": {
                     "name": "Nom de l'alarme",
+                    "show_sidebar_panel": "Afficher le panneau dans la barre latérale",
                     "opening_sensors": "Capteurs d'ouverture",
                     "opening_sensors_labels": "Étiquettes (Capteurs d'ouverture)",
                     "motion_sensors": "Capteurs de mouvement",

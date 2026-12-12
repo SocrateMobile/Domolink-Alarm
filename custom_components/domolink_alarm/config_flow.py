@@ -8,7 +8,9 @@ from homeassistant.helpers import selector
 from .const import (
     DOMAIN,
     CONF_NAME,
+    CONF_SHOW_SIDEBAR_PANEL,
     DEFAULT_NAME,
+    DEFAULT_SHOW_SIDEBAR_PANEL,
     CONF_OPENING_SENSORS,
     CONF_OPENING_SENSORS_LABELS,
     CONF_NIGHT_SENSORS,
@@ -423,6 +425,14 @@ class DomolinkAlarmOptionsFlow(config_entries.OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Optional(CONF_NAME, default=self.options.get(CONF_NAME, DEFAULT_NAME)): str,
+                    vol.Optional(
+                        CONF_SHOW_SIDEBAR_PANEL,
+                        default=bool(
+                            self.options.get(
+                                CONF_SHOW_SIDEBAR_PANEL, DEFAULT_SHOW_SIDEBAR_PANEL
+                            )
+                        ),
+                    ): bool,
                     vol.Optional(CONF_NIGHT_SENSORS, default=self.options.get(CONF_NIGHT_SENSORS, [])): selector.EntitySelector(
                         selector.EntitySelectorConfig(
                             domain=["binary_sensor", "sensor"],

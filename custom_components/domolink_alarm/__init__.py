@@ -5,11 +5,59 @@ from aiohttp import web
 from homeassistant.components import frontend
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 
-from .const import DOMAIN, VERSION
+from .const import (
+    CONF_SHOW_SIDEBAR_PANEL,
+    DEFAULT_SHOW_SIDEBAR_PANEL,
+    DOMAIN,
+    VERSION,
+)
 
-PLATFORMS = ["alarm_control_panel", "button", "sensor"]
+PLATFORMS = ["alarm_control_panel", "button", "sensor", "switch"]
+
+
+@callback
+def async_sync_sidebar_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Register or remove the Domolink Alarm sidebar panel based on entry options."""
+    if not hass.data.get(DOMAIN, {}).get("_frontend_exists"):
+        return
+
+    show_panel = bool(
+        entry.options.get(
+            CONF_SHOW_SIDEBAR_PANEL,
+            entry.data.get(CONF_SHOW_SIDEBAR_PANEL, DEFAULT_SHOW_SIDEBAR_PANEL),
+        )
+    )
+    if not show_panel:
+        try:
+            frontend.async_remove_panel(hass, "domolink_alarm")
+        except Exception:
+            pass
+        return
+
+    try:
+        frontend.async_remove_panel(hass, "domolink_alarm")
+    except Exception:
+        pass
+
+    try:
+        frontend.async_register_built_in_panel(
+            hass,
+            component_name="custom",
+            sidebar_title="Domolink Alarm",
+            sidebar_icon="mdi:shield-home",
+            frontend_url_path="domolink_alarm",
+            config={
+                "_panel_custom": {
+                    "name": "domolink-panel",
+                    "module_url": f"/domolink_alarm_panel/domolink-panel.js?v={VERSION}",
+                }
+            },
+            require_admin=True,
+        )
+    except ValueError:
+        pass
 
 
 class DomolinkMediaView(HomeAssistantView):
@@ -64,6 +112,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Register frontend panel
     frontend_dir = hass.config.path("custom_components/domolink_alarm/frontend")
     if await hass.async_add_executor_job(os.path.exists, frontend_dir):
+        hass.data[DOMAIN]["_frontend_exists"] = True
         if hasattr(hass.http, "async_register_static_paths"):
             from homeassistant.components.http import StaticPathConfig
             await hass.http.async_register_static_paths([
@@ -75,25 +124,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 frontend_dir,
                 cache_headers=False,
             )
-            
-        try:
-            frontend.async_register_built_in_panel(
-                hass,
-                component_name="custom",
-                sidebar_title="Domolink Alarm",
-                sidebar_icon="mdi:shield-home",
-                frontend_url_path="domolink_alarm",
-                config={
-                    "_panel_custom": {
-                        "name": "domolink-panel",
-                        "module_url": f"/domolink_alarm_panel/domolink-panel.js?v={VERSION}",
-                    }
-                },
-                require_admin=True,
-            )
-        except ValueError:
-            # Panel already registered
-            pass
+
+        async_sync_sidebar_panel(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -105,6 +137,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Handle options update in-place without destroying active alarm state/listeners."""
+    async_sync_sidebar_panel(hass, entry)
     entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
     if isinstance(entry_data, dict) and entry_data.get("entity") is not None:
         alarm_entity = entry_data["entity"]
