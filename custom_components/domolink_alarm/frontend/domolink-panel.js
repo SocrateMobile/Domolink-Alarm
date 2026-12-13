@@ -2570,7 +2570,8 @@ class DomolinkPanel extends HTMLElement {
 
   formatDate(dateStr) {
     if (!dateStr) return "";
-    const date = new Date(dateStr);
+    const date = dateStr instanceof Date ? dateStr : new Date(dateStr);
+    if (isNaN(date.getTime())) return String(dateStr);
     const now = new Date();
     const isToday = date.toDateString() === now.toDateString();
     const timeStr = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });

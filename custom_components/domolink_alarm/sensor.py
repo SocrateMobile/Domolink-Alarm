@@ -52,8 +52,9 @@ class DomolinkEventLogSensor(SensorEntity):
     @callback
     def async_add_event(self, timestamp, message):
         """Add an event to the log."""
-        self._attr_native_value = message
-        self._events.insert(0, {"time": timestamp, "message": message})
+        msg_str = str(message)
+        self._attr_native_value = msg_str[:255]
+        self._events.insert(0, {"time": timestamp, "message": msg_str})
         
         # Keep only the last 20 events
         if len(self._events) > 20:
