@@ -471,6 +471,61 @@ class TestDomolinkAlarmCore(unittest.TestCase):
         finally:
             loop.close()
 
+    def test_voice_scenario_chaining_diffusers_and_script(self):
+        """Ensure async_play_tts_scenario powers on diffusers, dispatches TTS, and chains script."""
+        calls = []
+
+        async def _fake_call(domain, service, data=None, **kwargs):
+            calls.append((domain, service, dict(data or {})))
+
+        self.alarm.hass.services.async_call = _fake_call
+        self.alarm.hass.services.has_service = lambda d, s: (d == "tts" and s == "google_translate_say") or (d == "script" and s == "annonce")
+        self.config_entry.data["tts_diffusers"] = ["switch.ampli_salon"]
+        self.config_entry.data["media_players"] = ["media_player.enceinte_salon"]
+        self.config_entry.data["tts_warmup_delay"] = 0
+        self.config_entry.data["tts_script_entity"] = "script.annonce"
+
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            loop.run_until_complete(
+                self.alarm.notification_manager.async_play_tts_scenario(
+                    "fire", sensor="Détecteur Cuisine"
+                )
+            )
+            self.assertTrue(any(d == "homeassistant" and s == "turn_on" and dt["entity_id"] == "switch.ampli_salon" for d, s, dt in calls))
+            self.assertTrue(any(d == "tts" and s == "google_translate_say" and "Détecteur Cuisine" in dt["message"] for d, s, dt in calls))
+            self.assertTrue(any(d == "script" and s == "annonce" and dt["situation"] == "fire" for d, s, dt in calls))
+        finally:
+            loop.close()
+
+    def test_partial_mode_and_active_zones_filtering(self):
+        """Ensure partial exclusions and active zones filter sensor triggers."""
+        from homeassistant.components.alarm_control_panel import AlarmControlPanelState
+
+        self.alarm._opening_sensors = ["binary_sensor.porte_entree", "binary_sensor.porte_salon"]
+        self.alarm._partial_excluded_sensors = ["binary_sensor.porte_salon"]
+        self.alarm._entity_zones_cache = {
+            "binary_sensor.porte_entree": ["Entrée"],
+            "binary_sensor.porte_salon": ["Salon"],
+        }
+        self.assertTrue(self.alarm._is_sensor_active_for_state("binary_sensor.porte_entree", AlarmControlPanelState.ARMED_HOME))
+        self.assertFalse(self.alarm._is_sensor_active_for_state("binary_sensor.porte_salon", AlarmControlPanelState.ARMED_HOME))
+
+        self.alarm.async_set_active_zones(["Salon"])
+        self.assertFalse(self.alarm._is_sensor_active_for_state("binary_sensor.porte_entree", AlarmControlPanelState.ARMED_AWAY))
+
+    def test_health_check_includes_safety_sensors(self):
+        """Ensure _async_perform_health_check monitors safety_sensors too."""
+        self.alarm._safety_sensors = ["binary_sensor.fumee_couloir"]
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            loop.run_until_complete(self.alarm._async_perform_health_check())
+            self.assertIn("binary_sensor.fumee_couloir", self.alarm._sensor_health)
+        finally:
+            loop.close()
+
 
 if __name__ == "__main__":
     unittest.main()

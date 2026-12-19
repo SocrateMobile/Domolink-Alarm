@@ -2568,9 +2568,23 @@ class DomolinkPanel extends HTMLElement {
     });
   }
 
+  _toDate(t) {
+    if (t instanceof Date) return t;
+    if (typeof t === "string") {
+      const m = t.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+      if (m) {
+        const d = new Date();
+        d.setHours(+m[1], +m[2], +(m[3] || 0), 0);
+        if (d.getTime() > Date.now() + 60000) d.setDate(d.getDate() - 1);
+        return d;
+      }
+    }
+    return new Date(t);
+  }
+
   formatDate(dateStr) {
     if (!dateStr) return "";
-    const date = dateStr instanceof Date ? dateStr : new Date(dateStr);
+    const date = this._toDate(dateStr);
     if (isNaN(date.getTime())) return String(dateStr);
     const now = new Date();
     const isToday = date.toDateString() === now.toDateString();
@@ -2907,13 +2921,13 @@ class DomolinkPanel extends HTMLElement {
         allRecentEvents.push({ time: ev.time, text: `${title} par ${ev.user || 'Système'}` });
       }
     });
-    allRecentEvents.sort((a, b) => new Date(b.time) - new Date(a.time));
+    allRecentEvents.sort((a, b) => this._toDate(b.time) - this._toDate(a.time));
 
     const recentEvent1 = allRecentEvents.length > 0 
-      ? `${new Date(allRecentEvents[0].time).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'})} ${allRecentEvents[0].text}`
+      ? `${this._toDate(allRecentEvents[0].time).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'})} ${allRecentEvents[0].text}`
       : 'Surveillance active';
     const recentEvent2 = allRecentEvents.length > 1 
-      ? `${new Date(allRecentEvents[1].time).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'})} ${allRecentEvents[1].text}`
+      ? `${this._toDate(allRecentEvents[1].time).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'})} ${allRecentEvents[1].text}`
       : (activeTriggers.length > 0 ? `Alerte: ${activeTriggers[0]}` : 'Système opérationnel');
 
     // 6. Real Subsystem Health & Categories
@@ -4327,7 +4341,7 @@ class DomolinkPanel extends HTMLElement {
         const item = healthData[entityId];
         const lastSeen = item.last_changed ? this.formatDate(item.last_changed) : "Inconnu";
 
-        let battHtml = '<span style="font-size:12px; color:var(--d-subtext); font-weight:700;">N/A</span>';
+        let battHtml = '<span title="Aucune batterie détectée" style="font-size:12px; color:var(--d-subtext); font-weight:600;">Secteur</span>';
         if (item.battery !== null) {
           const b = item.battery;
           const bColor = b > 50 ? '#10b981' : (b > 15 ? '#f59e0b' : '#ef4444');
@@ -4527,6 +4541,20 @@ class DomolinkPanel extends HTMLElement {
       presence_simulation_entities: Array.isArray(c.presence_simulation_entities) ? [...c.presence_simulation_entities] : [],
       presence_simulation_labels: Array.isArray(c.presence_simulation_labels) ? [...c.presence_simulation_labels] : [],
       zone_labels: Array.isArray(c.zone_labels) ? [...c.zone_labels] : [],
+      active_zones: Array.isArray(c.active_zones) ? [...c.active_zones] : [],
+      partial_excluded_sensors: Array.isArray(c.partial_excluded_sensors) ? [...c.partial_excluded_sensors] : [],
+      partial_excluded_sensors_labels: Array.isArray(c.partial_excluded_sensors_labels) ? [...c.partial_excluded_sensors_labels] : [],
+      away_excluded_sensors: Array.isArray(c.away_excluded_sensors) ? [...c.away_excluded_sensors] : [],
+      away_excluded_sensors_labels: Array.isArray(c.away_excluded_sensors_labels) ? [...c.away_excluded_sensors_labels] : [],
+      tts_diffusers: Array.isArray(c.tts_diffusers) ? [...c.tts_diffusers] : [],
+      tts_warmup_delay: c.tts_warmup_delay !== undefined ? c.tts_warmup_delay : 3,
+      tts_turn_off_after: Boolean(c.tts_turn_off_after),
+      tts_fire_msg: c.tts_fire_msg || "Alerte d'urgence : détection de fumée ou de gaz sur {sensor} ! Évacuez immédiatement.",
+      tts_flood_msg: c.tts_flood_msg || "Alerte inondation : détection d'eau sur {sensor} !",
+      tts_door_open_msg: c.tts_door_open_msg || "Attention, {sensor} est resté ouvert depuis plus de {minutes} minutes.",
+      tts_disarm_msg: c.tts_disarm_msg || "Alarme désarmée. Bienvenue {user}.",
+      tts_script_entity: c.tts_script_entity || "",
+      door_open_alert_delay: c.door_open_alert_delay !== undefined ? c.door_open_alert_delay : 0,
       global_cameras: Array.isArray(c.global_cameras) ? [...c.global_cameras] : [],
       global_cameras_labels: Array.isArray(c.global_cameras_labels) ? [...c.global_cameras_labels] : [],
       persons: Array.isArray(c.persons) ? [...c.persons] : [],
@@ -5007,11 +5035,20 @@ function doGet(e) {
           ${this._renderLabelsField("Étiquettes Simulation de Présence", "Sélection automatique par étiquette HA (ex: simulation)", "presence_simulation_labels", "mdi:tag-outline")}
         `)}
 
-        ${this._renderAccordionCard("audio_deterrence", "mdi:volume-vibrate", "#f59e0b", "Dissuasion Vocale & Messages Audio Multi-Niveaux", `
-          ${this._renderTextField("Message vocal de pré-alerte", "Diffusé dès la 1ère détection en mode NF A2P ou temporisation", "audio_pre_alert_message", "mdi:bullhorn-outline")}
+        ${this._renderAccordionCard("audio_deterrence", "mdi:volume-vibrate", "#f59e0b", "Dissuasion Vocale & Scénarios Script", `
+          ${this._renderEntityListField("Diffuseurs à allumer (Amplis, TV, Prises)", "Entités allumées automatiquement avant l'annonce vocale", "tts_diffusers", ["switch", "media_player", "remote", "light"], "mdi:amplifier")}
+          ${this._renderNumberField("Délai de préchauffage des diffuseurs", "Temps d'attente après allumage avant de parler", "tts_warmup_delay", "mdi:timer-sand", 0, 30, 1, "secondes")}
+          ${this._renderToggleField("Éteindre les diffuseurs après l'annonce", "Coupe automatiquement les amplis/TV après diffusion", "tts_turn_off_after", "mdi:power-standby")}
+          ${this._renderTextField("Script HA à enchaîner (Optionnel)", "Ex: script.annonce_vocale_alarme (reçoit situation, message, sensor)", "tts_script_entity", "mdi:script-text-outline")}
+          ${this._renderTextField("Message vocal de pré-alerte", "Diffusé dès la 1ère détection en mode NF A2P", "audio_pre_alert_message", "mdi:bullhorn-outline")}
           ${this._renderNumberField("Volume de pré-alerte", "Volume sonore de pré-alerte (0.1 à 1.0)", "audio_pre_alert_volume", "mdi:volume-medium", 0.1, 1.0, 0.1, "")}
-          ${this._renderTextField("Message vocal d'intrusion", "Diffusé dès confirmation d'intrusion sur les enceintes", "audio_alarm_message", "mdi:bullhorn")}
-          ${this._renderNumberField("Volume d'intrusion", "Volume sonore d'intrusion (0.1 à 1.0)", "audio_alarm_volume", "mdi:volume-high", 0.1, 1.0, 0.1, "")}
+          ${this._renderTextField("Message vocal d'intrusion", "Diffusé dès confirmation d'intrusion ({sensor})", "audio_alarm_message", "mdi:bullhorn")}
+          ${this._renderNumberField("Volume d'intrusion / urgence", "Volume sonore d'alerte (0.1 à 1.0)", "audio_alarm_volume", "mdi:volume-high", 0.1, 1.0, 0.1, "")}
+          ${this._renderTextField("Message vocal Incendie / Gaz", "Diffusé en cas de détection fumée/CO/gaz ({sensor})", "tts_fire_msg", "mdi:fire-alert")}
+          ${this._renderTextField("Message vocal Inondation", "Diffusé en cas de fuite d'eau ({sensor})", "tts_flood_msg", "mdi:water-alert")}
+          ${this._renderTextField("Message vocal Porte ouverte trop longtemps", "Diffusé après le délai d'ouverture ({sensor}, {minutes})", "tts_door_open_msg", "mdi:door-open")}
+          ${this._renderNumberField("Délai d'alerte porte ouverte (désarmé)", "0 = désactivé, sinon alerte vocale après X minutes", "door_open_alert_delay", "mdi:clock-alert-outline", 0, 120, 1, "minutes")}
+          ${this._renderTextField("Message vocal de désarmement", "Variables disponibles : {user}", "tts_disarm_msg", "mdi:account-voice")}
         `)}
 
         ${this._renderAccordionCard("failover_alerting", "mdi:cellphone-wireless", "#ef4444", "Bascule de Secours Réseau / 4G (Failover)", `
@@ -5023,8 +5060,13 @@ function doGet(e) {
       `;
     } else if (this._configSubTab === 'zones') {
       contentHtml = `
-        ${this._renderAccordionCard("zones_def", "mdi:map-marker-radius", "#f59e0b", "Zones de Surveillance Ciblée", `
+        ${this._renderAccordionCard("zones_def", "mdi:map-marker-radius", "#f59e0b", "Zones de Surveillance & Exclusions par Mode", `
           ${this._renderLabelsField("Étiquettes des Zones (Labels)", "Noms des zones créées dans Home Assistant (ex: Jardin, Étage, Salon)", "zone_labels", "mdi:tag-multiple")}
+          ${this._renderLabelsField("Zones Actives Uniquement (Optionnel)", "Si renseigné, seules ces zones déclenchent l'alarme", "active_zones", "mdi:map-check")}
+          ${this._renderEntityListField("Capteurs exclus en Mode Partiel / Nuit", "Ex: portes intérieures ignorées en armement partiel", "partial_excluded_sensors", ["binary_sensor", "sensor"], "mdi:home-lock")}
+          ${this._renderLabelsField("Étiquettes exclus Mode Partiel / Nuit", "Exclusion automatique par étiquette HA", "partial_excluded_sensors_labels", "mdi:tag-off-outline")}
+          ${this._renderEntityListField("Capteurs exclus en Mode Absent", "Capteurs ignorés en armement total", "away_excluded_sensors", ["binary_sensor", "sensor"], "mdi:shield-off-outline")}
+          ${this._renderLabelsField("Étiquettes exclus Mode Absent", "Exclusion automatique par étiquette HA", "away_excluded_sensors_labels", "mdi:tag-off-outline")}
           ${this._renderEntityListField("Caméras Globales", "Caméras capturant des clichés quelle que soit la zone déclenchée", "global_cameras", ["camera"], "mdi:earth")}
           ${this._renderLabelsField("Étiquettes Caméras Globales", "Sélection automatique par étiquette HA", "global_cameras_labels", "mdi:tag-outline")}
         `)}
@@ -6038,8 +6080,8 @@ mode: single`;
 
     // Save Buttons
     const handleSave = (btn) => {
-      // Capture any unblurred input values first
-      container.querySelectorAll('.config-input, .config-select:not(.config-entity-picker)').forEach(input => {
+      // Capture any unblurred input values first (excluding label-adder inputs)
+      container.querySelectorAll('.config-input:not(.config-label-input), .config-select:not(.config-entity-picker)').forEach(input => {
         const field = input.getAttribute('data-field');
         if (field) {
           let val = input.value;
@@ -6091,9 +6133,9 @@ mode: single`;
       const targetNas = nasKey || curNas;
       const isCurActive = (targetNas === curNas);
 
-      // If testing current active NAS, harvest unblurred inputs
+      // If testing current active NAS, harvest unblurred inputs (excluding label-adder inputs)
       if (isCurActive) {
-        container.querySelectorAll('.config-input, .config-select:not(.config-entity-picker)').forEach(input => {
+        container.querySelectorAll('.config-input:not(.config-label-input), .config-select:not(.config-entity-picker)').forEach(input => {
           const field = input.getAttribute('data-field');
           if (field) {
             let val = input.value;

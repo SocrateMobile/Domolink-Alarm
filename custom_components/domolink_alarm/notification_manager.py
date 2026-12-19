@@ -19,6 +19,24 @@ from .const import (
     CONF_NOTIFY_SERVICES,
     CONF_PERSONS,
     CONF_SIRENS,
+    CONF_TTS_ALARM_MSG,
+    CONF_TTS_DIFFUSERS,
+    CONF_TTS_DISARM_MSG,
+    CONF_TTS_DOOR_OPEN_MSG,
+    CONF_TTS_FIRE_MSG,
+    CONF_TTS_FLOOD_MSG,
+    CONF_TTS_PRE_ALERT_MSG,
+    CONF_TTS_SCRIPT_ENTITY,
+    CONF_TTS_TURN_OFF_AFTER,
+    CONF_TTS_VOLUME_ALERT,
+    CONF_TTS_VOLUME_INFO,
+    CONF_TTS_WARMUP_DELAY,
+    DEFAULT_TTS_DISARM_MSG,
+    DEFAULT_TTS_DOOR_OPEN_MSG,
+    DEFAULT_TTS_FIRE_MSG,
+    DEFAULT_TTS_FLOOD_MSG,
+    DEFAULT_TTS_TURN_OFF_AFTER,
+    DEFAULT_TTS_WARMUP_DELAY,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -317,6 +335,114 @@ class NotificationManager:
             clean_msg = message.replace("\n", " - ")
             self._log_event(f"Message envoyé à {', '.join(sent_targets)} : {clean_msg}")
 
+    async def async_play_tts_scenario(
+        self,
+        situation: str,
+        *,
+        sensor: str = "",
+        user: str = "",
+        zone: str = "",
+        minutes: int | float = 0,
+        custom_message: str | None = None,
+        volume: float | None = None,
+        diffusers: list[str] | None = None,
+        media_players: list[str] | None = None,
+        warmup_delay: float | None = None,
+        turn_off_after: bool | None = None,
+    ) -> None:
+        """Chain diffuser power-on, warmup delay, situation TTS message, and optional HA script."""
+        situation_key = (situation or "custom").lower().strip()
+        templates = {
+            "fire": str(self._cfg(CONF_TTS_FIRE_MSG, DEFAULT_TTS_FIRE_MSG)),
+            "flood": str(self._cfg(CONF_TTS_FLOOD_MSG, DEFAULT_TTS_FLOOD_MSG)),
+            "intrusion": str(self._cfg(CONF_TTS_ALARM_MSG, "Alerte intrusion !")),
+            "door_open": str(self._cfg(CONF_TTS_DOOR_OPEN_MSG, DEFAULT_TTS_DOOR_OPEN_MSG)),
+            "pre_alert": str(self._cfg(CONF_TTS_PRE_ALERT_MSG, "Pré-alerte intrusion détectée.")),
+            "disarm": str(self._cfg(CONF_TTS_DISARM_MSG, DEFAULT_TTS_DISARM_MSG)),
+        }
+        raw_msg = custom_message if custom_message else templates.get(situation_key, templates["intrusion"])
+        try:
+            message = raw_msg.format(
+                sensor=sensor or "capteur",
+                user=user or "utilisateur",
+                zone=zone or "globale",
+                minutes=int(minutes) if minutes else 0,
+            )
+        except Exception:
+            message = raw_msg
+
+        if volume is None:
+            if situation_key in ("fire", "flood", "intrusion"):
+                volume = float(self._cfg(CONF_TTS_VOLUME_ALERT, 0.8))
+            else:
+                volume = float(self._cfg(CONF_TTS_VOLUME_INFO, 0.5))
+
+        target_diffusers = diffusers if diffusers is not None else list(self._cfg(CONF_TTS_DIFFUSERS, []) or [])
+        target_players = media_players if media_players is not None else list(self._cfg(CONF_MEDIA_PLAYERS, []) or [])
+        delay = float(warmup_delay if warmup_delay is not None else self._cfg(CONF_TTS_WARMUP_DELAY, DEFAULT_TTS_WARMUP_DELAY))
+        auto_off = bool(turn_off_after if turn_off_after is not None else self._cfg(CONF_TTS_TURN_OFF_AFTER, DEFAULT_TTS_TURN_OFF_AFTER))
+
+        # 1. Power on diffusers (amplifiers, TVs, smart plugs)
+        powered_diffusers: list[str] = []
+        for diff in target_diffusers:
+            try:
+                await self.hass.services.async_call("homeassistant", "turn_on", {"entity_id": diff})
+                powered_diffusers.append(diff)
+            except Exception as err:
+                _LOGGER.debug("Diffuser turn_on failed for %s: %s", diff, err)
+
+        # 2. Power on media players & set volume
+        for player in target_players:
+            try:
+                await self.hass.services.async_call("media_player", "turn_on", {"entity_id": player})
+            except Exception:
+                pass
+            try:
+                await self.hass.services.async_call(
+                    "media_player",
+                    "volume_set",
+                    {"entity_id": player, "volume_level": volume},
+                )
+            except Exception:
+                pass
+
+        if (powered_diffusers or target_players) and delay > 0:
+            await asyncio.sleep(delay)
+
+        # 3. Play TTS message on selected players
+        if target_players:
+            await self._dispatch_tts(target_players, message)
+
+        # 4. Chain optional HA script (if configured)
+        script_entity = str(self._cfg(CONF_TTS_SCRIPT_ENTITY, "") or "").strip()
+        if script_entity and "." in script_entity:
+            try:
+                domain, service_name = script_entity.split(".", 1)
+                if domain == "script" and self.hass.services.has_service("script", service_name):
+                    await self.hass.services.async_call(
+                        "script",
+                        service_name,
+                        {
+                            "situation": situation_key,
+                            "message": message,
+                            "sensor": sensor,
+                            "user": user,
+                            "zone": zone,
+                            "minutes": minutes,
+                        },
+                    )
+            except Exception as err:
+                _LOGGER.debug("Chained TTS script %s failed: %s", script_entity, err)
+
+        # 5. Optionally turn off diffusers after playback
+        if auto_off and powered_diffusers:
+            await asyncio.sleep(6.0)
+            for diff in powered_diffusers:
+                try:
+                    await self.hass.services.async_call("homeassistant", "turn_off", {"entity_id": diff})
+                except Exception:
+                    pass
+
     async def async_play_tts(self, message: str, volume: float = None):
         """Prepare media players and play TTS message in background."""
         media_players = self._cfg(CONF_MEDIA_PLAYERS, [])
@@ -344,7 +470,10 @@ class NotificationManager:
                 pass
 
         await asyncio.sleep(2.5)
+        await self._dispatch_tts(media_players, message)
 
+    async def _dispatch_tts(self, media_players: list[str], message: str) -> None:
+        """Dispatch TTS payload across available Home Assistant TTS services."""
         for player in media_players:
             played = False
             if self.hass.services.has_service("tts", "speak"):

@@ -81,6 +81,30 @@ CONF_TTS_PRE_ALERT_MSG = "tts_pre_alert_msg"
 CONF_TTS_ALARM_MSG = "tts_alarm_msg"
 CONF_TTS_VOLUME_ALERT = "tts_volume_alert"
 CONF_TTS_VOLUME_INFO = "tts_volume_info"
+CONF_TTS_DIFFUSERS = "tts_diffusers"
+CONF_TTS_WARMUP_DELAY = "tts_warmup_delay"
+CONF_TTS_TURN_OFF_AFTER = "tts_turn_off_after"
+CONF_TTS_FIRE_MSG = "tts_fire_msg"
+CONF_TTS_FLOOD_MSG = "tts_flood_msg"
+CONF_TTS_DOOR_OPEN_MSG = "tts_door_open_msg"
+CONF_TTS_DISARM_MSG = "tts_disarm_msg"
+CONF_TTS_SCRIPT_ENTITY = "tts_script_entity"
+CONF_DOOR_OPEN_ALERT_DELAY = "door_open_alert_delay"
+
+# Per-mode exclusions & multi-zone filtering
+CONF_PARTIAL_EXCLUDED_SENSORS = "partial_excluded_sensors"
+CONF_PARTIAL_EXCLUDED_SENSORS_LABELS = "partial_excluded_sensors_labels"
+CONF_AWAY_EXCLUDED_SENSORS = "away_excluded_sensors"
+CONF_AWAY_EXCLUDED_SENSORS_LABELS = "away_excluded_sensors_labels"
+CONF_ACTIVE_ZONES = "active_zones"
+
+DEFAULT_TTS_WARMUP_DELAY = 3
+DEFAULT_TTS_TURN_OFF_AFTER = False
+DEFAULT_TTS_FIRE_MSG = "Alerte d'urgence : détection de fumée ou de gaz sur {sensor} ! Évacuez immédiatement."
+DEFAULT_TTS_FLOOD_MSG = "Alerte inondation : détection d'eau sur {sensor} !"
+DEFAULT_TTS_DOOR_OPEN_MSG = "Attention, {sensor} est resté ouvert depuis plus de {minutes} minutes."
+DEFAULT_TTS_DISARM_MSG = "Alarme désarmée. Bienvenue {user}."
+DEFAULT_DOOR_OPEN_ALERT_DELAY = 0
 
 # Network Failover / Backup Alerting
 CONF_FAILOVER_GSM_ENABLED = "failover_gsm_enabled"

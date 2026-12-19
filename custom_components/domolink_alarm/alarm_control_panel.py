@@ -139,10 +139,31 @@ from .const import (
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_TOKEN,
+    CONF_ACTIVE_ZONES,
+    CONF_AWAY_EXCLUDED_SENSORS,
+    CONF_AWAY_EXCLUDED_SENSORS_LABELS,
+    CONF_DOOR_OPEN_ALERT_DELAY,
+    CONF_PARTIAL_EXCLUDED_SENSORS,
+    CONF_PARTIAL_EXCLUDED_SENSORS_LABELS,
     CONF_TTS_ALARM_MSG,
+    CONF_TTS_DIFFUSERS,
+    CONF_TTS_DISARM_MSG,
+    CONF_TTS_DOOR_OPEN_MSG,
+    CONF_TTS_FIRE_MSG,
+    CONF_TTS_FLOOD_MSG,
     CONF_TTS_PRE_ALERT_MSG,
+    CONF_TTS_SCRIPT_ENTITY,
+    CONF_TTS_TURN_OFF_AFTER,
     CONF_TTS_VOLUME_ALERT,
     CONF_TTS_VOLUME_INFO,
+    CONF_TTS_WARMUP_DELAY,
+    DEFAULT_DOOR_OPEN_ALERT_DELAY,
+    DEFAULT_TTS_DISARM_MSG,
+    DEFAULT_TTS_DOOR_OPEN_MSG,
+    DEFAULT_TTS_FIRE_MSG,
+    DEFAULT_TTS_FLOOD_MSG,
+    DEFAULT_TTS_TURN_OFF_AFTER,
+    DEFAULT_TTS_WARMUP_DELAY,
     CONF_USERS_CODES,
     CONF_USERS_PROFILES,
     CONF_WEBDAV_ENABLED,
@@ -322,6 +343,26 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities):
         await _require_admin_user(call)
         return entity.get_incident_report_data()
 
+    async def async_handle_play_voice_scenario(call):
+        await entity.notification_manager.async_play_tts_scenario(
+            situation=str(call.data.get("situation", "custom")),
+            sensor=str(call.data.get("sensor", "")),
+            user=str(call.data.get("user", "")),
+            zone=str(call.data.get("zone", "")),
+            minutes=call.data.get("minutes", 0),
+            custom_message=call.data.get("message"),
+            volume=call.data.get("volume"),
+            diffusers=call.data.get("diffusers"),
+            media_players=call.data.get("media_players"),
+            warmup_delay=call.data.get("warmup_delay"),
+            turn_off_after=call.data.get("turn_off_after"),
+        )
+
+    async def async_handle_set_active_zones(call):
+        await _require_admin_user(call)
+        zones = call.data.get("zones", [])
+        entity.async_set_active_zones(list(zones) if isinstance(zones, list) else [])
+
     SCHEMA_ALLOW_ALL = vol.Schema({}, extra=vol.ALLOW_EXTRA)
 
     async_register_admin_service(
@@ -332,6 +373,12 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities):
     )
     hass.services.async_register(
         DOMAIN, "test_cameras_recording", async_handle_test_cameras, schema=SCHEMA_ALLOW_ALL
+    )
+    hass.services.async_register(
+        DOMAIN, "play_voice_scenario", async_handle_play_voice_scenario, schema=SCHEMA_ALLOW_ALL
+    )
+    async_register_admin_service(
+        hass, DOMAIN, "set_active_zones", async_handle_set_active_zones, schema=SCHEMA_ALLOW_ALL
     )
 
     try:
@@ -463,6 +510,11 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
         self._system_events = []
         self._sensor_health = {}
         self._last_incident_report = {}
+        self._door_open_timers: dict[str, Any] = {}
+        self._partial_excluded_sensors: list[str] = []
+        self._away_excluded_sensors: list[str] = []
+        self._active_zones: list[str] = []
+        self._door_open_alert_delay: int = DEFAULT_DOOR_OPEN_ALERT_DELAY
 
         # NF A2P Double Detection
         self._nf_a2p_mode = DEFAULT_NF_A2P_MODE
@@ -727,6 +779,15 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
         self._tts_alarm_msg = str(options.get(CONF_TTS_ALARM_MSG, data.get(CONF_TTS_ALARM_MSG, DEFAULT_TTS_ALARM_MSG)))
         self._tts_volume_alert = float(options.get(CONF_TTS_VOLUME_ALERT, data.get(CONF_TTS_VOLUME_ALERT, DEFAULT_TTS_VOLUME_ALERT)))
         self._tts_volume_info = float(options.get(CONF_TTS_VOLUME_INFO, data.get(CONF_TTS_VOLUME_INFO, DEFAULT_TTS_VOLUME_INFO)))
+        self._door_open_alert_delay = int(options.get(CONF_DOOR_OPEN_ALERT_DELAY, data.get(CONF_DOOR_OPEN_ALERT_DELAY, DEFAULT_DOOR_OPEN_ALERT_DELAY)) or 0)
+        self._partial_excluded_sensors = get_merged(
+            CONF_PARTIAL_EXCLUDED_SENSORS, CONF_PARTIAL_EXCLUDED_SENSORS_LABELS, ["binary_sensor", "sensor"]
+        )
+        self._away_excluded_sensors = get_merged(
+            CONF_AWAY_EXCLUDED_SENSORS, CONF_AWAY_EXCLUDED_SENSORS_LABELS, ["binary_sensor", "sensor"]
+        )
+        raw_zones = options.get(CONF_ACTIVE_ZONES, data.get(CONF_ACTIVE_ZONES, []))
+        self._active_zones = list(raw_zones) if isinstance(raw_zones, list) else []
 
         # Pre-compute entity zones map
         self._entity_zones_cache = self._get_entity_zones_map()
@@ -735,7 +796,58 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
     def async_update_options(self):
         """Reload config when options change (called from __init__.py listener)."""
         self._load_config()
+        # Immediately prune stale sensors from health map and schedule a fresh health check
+        current_devices = set(
+            self._opening_sensors
+            + self._motion_sensors
+            + self._tamper_sensors
+            + self._night_sensors
+            + self._safety_sensors
+            + self._sirens
+            + self._cameras
+            + self._lights
+        )
+        self._sensor_health = {k: v for k, v in self._sensor_health.items() if k in current_devices}
+        if self._health_check:
+            self.hass.async_create_task(self._async_perform_health_check())
         self.async_write_ha_state()
+
+    @callback
+    def async_set_active_zones(self, zones: list[str]) -> None:
+        """Update active monitored zones dynamically."""
+        self._active_zones = [str(z) for z in zones if z]
+        self._log_event(
+            f"Zones actives mises à jour : {', '.join(self._active_zones) if self._active_zones else 'Toutes'}"
+        )
+        self.async_write_ha_state()
+
+    def _is_sensor_active_for_state(self, entity_id: str, state: str) -> bool:
+        """Determine whether a sensor should trigger in the given armed state and active zones."""
+        if entity_id in self._bypassed_sensors:
+            return False
+
+        # Multi-zone filtering when active_zones is configured
+        if self._active_zones:
+            entity_zones = self._entity_zones_cache.get(entity_id, [])
+            if entity_zones and not any(z in self._active_zones for z in entity_zones):
+                return False
+
+        if state == AlarmControlPanelState.ARMED_HOME:
+            if entity_id in self._partial_excluded_sensors:
+                return False
+            return entity_id in self._opening_sensors
+
+        if state == AlarmControlPanelState.ARMED_NIGHT:
+            if entity_id in self._partial_excluded_sensors:
+                return False
+            return entity_id in self._night_sensors
+
+        if state == AlarmControlPanelState.ARMED_AWAY:
+            if entity_id in self._away_excluded_sensors:
+                return False
+            return (entity_id in self._opening_sensors) or (entity_id in self._motion_sensors)
+
+        return False
 
     @callback
     def async_write_ha_state(self):
@@ -816,6 +928,9 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
             "media_path": self.media_manager.media_path,
             "media_files": media_files,
             "zone_labels": self._zone_labels,
+            "active_zones": self._active_zones,
+            "partial_excluded_sensors": self._partial_excluded_sensors,
+            "away_excluded_sensors": self._away_excluded_sensors,
             "global_cameras": self._global_cameras,
             "entity_zones": self._entity_zones_cache,
             "disarm_cooldown": self._disarm_cooldown_task is not None,
@@ -1055,6 +1170,20 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
             CONF_TTS_ALARM_MSG: str(_val(CONF_TTS_ALARM_MSG, DEFAULT_TTS_ALARM_MSG) or DEFAULT_TTS_ALARM_MSG),
             CONF_TTS_VOLUME_ALERT: float(_val(CONF_TTS_VOLUME_ALERT, DEFAULT_TTS_VOLUME_ALERT) or DEFAULT_TTS_VOLUME_ALERT),
             CONF_TTS_VOLUME_INFO: float(_val(CONF_TTS_VOLUME_INFO, DEFAULT_TTS_VOLUME_INFO) or DEFAULT_TTS_VOLUME_INFO),
+            CONF_TTS_DIFFUSERS: _val(CONF_TTS_DIFFUSERS, []) or [],
+            CONF_TTS_WARMUP_DELAY: int(_val(CONF_TTS_WARMUP_DELAY, DEFAULT_TTS_WARMUP_DELAY) or DEFAULT_TTS_WARMUP_DELAY),
+            CONF_TTS_TURN_OFF_AFTER: bool(_val(CONF_TTS_TURN_OFF_AFTER, DEFAULT_TTS_TURN_OFF_AFTER)),
+            CONF_TTS_FIRE_MSG: str(_val(CONF_TTS_FIRE_MSG, DEFAULT_TTS_FIRE_MSG) or DEFAULT_TTS_FIRE_MSG),
+            CONF_TTS_FLOOD_MSG: str(_val(CONF_TTS_FLOOD_MSG, DEFAULT_TTS_FLOOD_MSG) or DEFAULT_TTS_FLOOD_MSG),
+            CONF_TTS_DOOR_OPEN_MSG: str(_val(CONF_TTS_DOOR_OPEN_MSG, DEFAULT_TTS_DOOR_OPEN_MSG) or DEFAULT_TTS_DOOR_OPEN_MSG),
+            CONF_TTS_DISARM_MSG: str(_val(CONF_TTS_DISARM_MSG, DEFAULT_TTS_DISARM_MSG) or DEFAULT_TTS_DISARM_MSG),
+            CONF_TTS_SCRIPT_ENTITY: str(_val(CONF_TTS_SCRIPT_ENTITY, "") or ""),
+            CONF_DOOR_OPEN_ALERT_DELAY: int(_val(CONF_DOOR_OPEN_ALERT_DELAY, DEFAULT_DOOR_OPEN_ALERT_DELAY) or 0),
+            CONF_PARTIAL_EXCLUDED_SENSORS: _val(CONF_PARTIAL_EXCLUDED_SENSORS, []) or [],
+            CONF_PARTIAL_EXCLUDED_SENSORS_LABELS: _val(CONF_PARTIAL_EXCLUDED_SENSORS_LABELS, []) or [],
+            CONF_AWAY_EXCLUDED_SENSORS: _val(CONF_AWAY_EXCLUDED_SENSORS, []) or [],
+            CONF_AWAY_EXCLUDED_SENSORS_LABELS: _val(CONF_AWAY_EXCLUDED_SENSORS_LABELS, []) or [],
+            CONF_ACTIVE_ZONES: _val(CONF_ACTIVE_ZONES, []) or [],
             # Network Failover
             CONF_FAILOVER_GSM_ENABLED: bool(_val(CONF_FAILOVER_GSM_ENABLED, DEFAULT_FAILOVER_GSM_ENABLED)),
             CONF_FAILOVER_GSM_SERVICE: str(_val(CONF_FAILOVER_GSM_SERVICE, "") or ""),
@@ -1442,12 +1571,15 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
                 + self._motion_sensors
                 + self._tamper_sensors
                 + self._night_sensors
+                + self._safety_sensors
                 + self._sirens
                 + self._cameras
                 + self._lights
             )
         )
         if not all_devices:
+            self._sensor_health = {}
+            self.async_write_ha_state()
             return
 
         warnings = []
@@ -1536,13 +1668,13 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
 
             if device_class in ("smoke", "carbon_monoxide", "gas"):
                 type_label = "Fumée / Gaz"
-                tts_msg = f"Alerte d'urgence : détection de fumée ou de gaz sur {friendly} !"
+                situation = "fire"
             elif device_class in ("moisture", "water"):
                 type_label = "Fuite d'eau"
-                tts_msg = f"Alerte inondation : détection d'eau sur {friendly} !"
+                situation = "flood"
             else:
                 type_label = "Technique 24/7"
-                tts_msg = f"Alerte d'urgence technique sur {friendly} !"
+                situation = "fire"
 
             _LOGGER.warning("Domolink: Alerte Capteur Technique 24/7 (%s) sur %s", type_label, entity_id)
             self._log_event(f"ALERTE 24/7 ({type_label}): {friendly}")
@@ -1550,7 +1682,13 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
                 f"🚨 ALERTE D'URGENCE 24/7 🚨\nType : {type_label}\nCapteur : {friendly}",
                 is_alert=True,
             )
-            self.hass.async_create_task(self.notification_manager.async_play_tts(tts_msg))
+            self.hass.async_create_task(
+                self.notification_manager.async_play_tts_scenario(
+                    situation,
+                    sensor=friendly,
+                    volume=self._tts_volume_alert,
+                )
+            )
             return
 
         # Tamper triggers immediately (24/7)
@@ -1559,14 +1697,36 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
             await self._async_trigger_alarm(entity_id)
             return
 
-        # Chime Mode when disarmed
+        # Chime Mode & Door-left-open monitoring when disarmed
         if self._state == AlarmControlPanelState.DISARMED:
-            if self._chime_mode and entity_id in self._opening_sensors:
+            if entity_id in self._opening_sensors:
                 friendly = new_state.name or entity_id
-                self._log_event(f"Carillon : {friendly} ouverte")
-                self.hass.async_create_task(
-                    self.notification_manager.async_play_tts(f"{friendly} ouverte.")
-                )
+                if self._chime_mode:
+                    self._log_event(f"Carillon : {friendly} ouverte")
+                    self.hass.async_create_task(
+                        self.notification_manager.async_play_tts(f"{friendly} ouverte.")
+                    )
+                if self._door_open_alert_delay > 0:
+                    existing_cancel = self._door_open_timers.pop(entity_id, None)
+                    if existing_cancel:
+                        existing_cancel()
+                    delay_min = self._door_open_alert_delay
+
+                    @callback
+                    def _cb_door_left_open(_now, eid=entity_id, name=friendly, mins=delay_min):
+                        self._door_open_timers.pop(eid, None)
+                        st = self.hass.states.get(eid)
+                        if st and st.state == "on":
+                            self._log_event(f"Porte ouverte > {mins} min : {name}")
+                            self.hass.async_create_task(
+                                self.notification_manager.async_play_tts_scenario(
+                                    "door_open", sensor=name, minutes=mins
+                                )
+                            )
+
+                    self._door_open_timers[entity_id] = async_call_later(
+                        self.hass, delay_min * 60, _cb_door_left_open
+                    )
             return
 
         # Ignore sensors during exit delay
@@ -1696,15 +1856,11 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
             return
 
         if self._state == AlarmControlPanelState.ARMED_HOME:
-            if entity_id in self._opening_sensors:
+            if self._is_sensor_active_for_state(entity_id, AlarmControlPanelState.ARMED_HOME):
                 await self._async_trigger_alarm(entity_id)
 
         elif self._state in (AlarmControlPanelState.ARMED_AWAY, AlarmControlPanelState.ARMED_NIGHT):
-            is_valid_sensor = False
-            if self._state == AlarmControlPanelState.ARMED_NIGHT:
-                is_valid_sensor = entity_id in self._night_sensors
-            else:
-                is_valid_sensor = (entity_id in self._opening_sensors) or (entity_id in self._motion_sensors)
+            is_valid_sensor = self._is_sensor_active_for_state(entity_id, self._state)
 
             if is_valid_sensor:
                 if self._cameras:
@@ -1810,9 +1966,13 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
             or triggering_entity in self._tamper_sensors
         )
         if should_tts:
+            trig_state = self.hass.states.get(triggering_entity) if triggering_entity else None
+            trig_name = trig_state.name if trig_state and trig_state.name else (triggering_entity or "")
             self.hass.async_create_task(
-                self.notification_manager.async_play_tts(
-                    self._tts_alarm_msg, volume=self._tts_volume_alert
+                self.notification_manager.async_play_tts_scenario(
+                    "intrusion",
+                    sensor=trig_name,
+                    volume=self._tts_volume_alert,
                 )
             )
 
@@ -2557,6 +2717,11 @@ class DomolinkAlarm(AlarmControlPanelEntity, RestoreEntity):
             CONF_PROXIMITY_SENSOR, CONF_GEOFENCE_APPROACH_REMINDER, CONF_GEOFENCE_APPROACH_DISTANCE,
             CONF_KEYPAD_ENABLED, CONF_KEYPAD_BEEP_ENTRY, CONF_KEYPAD_BEEP_EXIT,
             CONF_DETERRENCE_ENABLED, CONF_DETERRENCE_LEVEL, CONF_TTS_PRE_ALERT_MSG, CONF_TTS_ALARM_MSG, CONF_TTS_VOLUME_ALERT, CONF_TTS_VOLUME_INFO,
+            CONF_TTS_DIFFUSERS, CONF_TTS_WARMUP_DELAY, CONF_TTS_TURN_OFF_AFTER,
+            CONF_TTS_FIRE_MSG, CONF_TTS_FLOOD_MSG, CONF_TTS_DOOR_OPEN_MSG, CONF_TTS_DISARM_MSG,
+            CONF_TTS_SCRIPT_ENTITY, CONF_DOOR_OPEN_ALERT_DELAY,
+            CONF_PARTIAL_EXCLUDED_SENSORS, CONF_PARTIAL_EXCLUDED_SENSORS_LABELS,
+            CONF_AWAY_EXCLUDED_SENSORS, CONF_AWAY_EXCLUDED_SENSORS_LABELS, CONF_ACTIVE_ZONES,
             CONF_FAILOVER_GSM_ENABLED, CONF_FAILOVER_GSM_SERVICE, CONF_FAILOVER_LOCAL_ALARM,
         }
 

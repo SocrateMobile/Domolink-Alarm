@@ -260,8 +260,27 @@ cards:
 
 ---
 
+## 🎙️ Scénarios Vocaux & Enchaînement (Amplis, TV, Scripts HA)
+
+Domolink Alarm permet d'enchaîner automatiquement l'allumage de vos diffuseurs (`switch.ampli_salon`, `media_player.tv_salon`, prises connectées) avant de diffuser un message vocal adapté à chaque situation :
+- **Incendie / Gaz (`fire`)** : *"Alerte d'urgence : détection de fumée ou de gaz sur {sensor} ! Évacuez immédiatement."*
+- **Inondation (`flood`)** : *"Alerte inondation : détection d'eau sur {sensor} !"*
+- **Intrusion (`intrusion`)** : message de dissuasion configurable
+- **Porte ouverte trop longtemps (`door_open`)** : alerte vocale après X minutes d'ouverture en mode désarmé (`{sensor}`, `{minutes}`)
+- **Pré-alerte (`pre_alert`)** & **Désarmement (`disarm`)**
+
+Vous pouvez également appeler le service `domolink_alarm.play_voice_scenario` dans vos automatisations ou enchaîner un script Home Assistant (`tts_script_entity`) qui reçoit `situation`, `message`, `sensor`, `user`, `zone` et `minutes`.
+
+## 🗺️ Zones Multiples & Exclusions par Mode
+
+- **Zones (`zone_labels` & `active_zones`)** : filtrez les zones actives via l'onglet *Paramètres → Zones* ou le service `domolink_alarm.set_active_zones`.
+- **Exclusions par mode** : excluez des capteurs spécifiques (ex: portes intérieures) en **Mode Partiel / Nuit** (`partial_excluded_sensors`) ou en **Mode Absent** (`away_excluded_sensors`).
+
+---
+
 ## 🤝 Contribution & Support
 
+* 🙏 **Remerciements** : Merci à **@4ntec44** pour ses retours détaillés et sa contribution sur le parsing des dates d'activités récentes (`_toDate`).
 * 🐛 **Signaler un problème ou une suggestion** : Ouvrez un ticket sur l'espace [Issues GitHub](https://github.com/SocrateMobile/Domolink-Alarm/issues).
 * ⭐ **Vous aimez cette intégration ?** N'hésitez pas à laisser une étoile sur le dépôt pour soutenir le projet !
 * ☕ **Offrir un café** : Si vous souhaitez soutenir le développement et la maintenance de cette intégration, vous pouvez [m'offrir un café sur Buy Me a Coffee](https://buymeacoffee.com/Socrate) !
