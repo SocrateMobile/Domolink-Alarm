@@ -7184,7 +7184,7 @@ mode: single`;
           gridHtml += `
           <div class="media-card" data-filename="${this.escapeHtml(file.name)}">
             <div class="media-thumb" data-lightbox="${url}" data-label="${this.escapeHtml(file.name)}" style="cursor:zoom-in;">
-              <img data-sign-src="${url}" loading="lazy" alt="${this.escapeHtml(file.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:12px 12px 0 0;" onerror="this.src='';this.style.display='none';this.parentElement.innerHTML='<div style=\\'display:flex;align-items:center;justify-content:center;height:100%;color:var(--d-subtext);\\'>❌</div>';">
+              <img data-sign-src="${url}" loading="lazy" alt="${this.escapeHtml(file.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:12px 12px 0 0;">
             </div>
             <div class="media-info">
               <div class="media-name" title="${this.escapeHtml(file.name)}">${this.escapeHtml(label)}</div>
@@ -7309,6 +7309,20 @@ mode: single`;
 
     // Sign media paths on demand right before showing thumbnails and download links
     container.querySelectorAll('[data-sign-src]').forEach(async (el) => {
+      if (el.tagName === 'IMG') {
+        el.addEventListener('error', () => {
+          el.removeAttribute('src');
+          el.style.display = 'none';
+          const parent = el.parentElement;
+          if (parent && !parent.querySelector('.media-thumb-fallback')) {
+            const fb = document.createElement('div');
+            fb.className = 'media-thumb-fallback';
+            fb.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;color:var(--d-subtext);';
+            fb.textContent = '❌';
+            parent.appendChild(fb);
+          }
+        }, { once: true });
+      }
       const rawPath = el.getAttribute('data-sign-src');
       const hash = el.getAttribute('data-sign-hash') || '';
       const signed = await this._signMediaPath(rawPath, 300);

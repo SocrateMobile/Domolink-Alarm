@@ -406,12 +406,12 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities):
                     supports_response=supports_opt,
                 )
             except TypeError:
-                hass.services.async_register(
+                async_register_admin_service(
+                    hass,
                     DOMAIN,
                     svc_name,
                     svc_handler,
                     schema=SCHEMA_ALLOW_ALL,
-                    supports_response=supports_opt,
                 )
         else:
             async_register_admin_service(
@@ -421,11 +421,11 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities):
     async_register_admin_service(
         hass, DOMAIN, "clean_media", async_handle_clean_media, schema=SCHEMA_ALLOW_ALL
     )
-    hass.services.async_register(
-        DOMAIN, "bypass_sensor", async_handle_bypass_sensor, schema=SCHEMA_ALLOW_ALL
+    async_register_admin_service(
+        hass, DOMAIN, "bypass_sensor", async_handle_bypass_sensor, schema=SCHEMA_ALLOW_ALL
     )
-    hass.services.async_register(
-        DOMAIN, "unbypass_sensor", async_handle_unbypass_sensor, schema=SCHEMA_ALLOW_ALL
+    async_register_admin_service(
+        hass, DOMAIN, "unbypass_sensor", async_handle_unbypass_sensor, schema=SCHEMA_ALLOW_ALL
     )
     hass.services.async_register(
         DOMAIN, "panic", async_handle_panic, schema=SCHEMA_ALLOW_ALL

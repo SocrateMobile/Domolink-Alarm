@@ -20,7 +20,8 @@
           "cameras": "Cámaras",
           "cameras_labels": "Etiquetas (Cámaras)",
           "safety_sensors": "Sensores técnicos 24/7 (Humo, Agua, Gas, CO)",
-          "safety_sensors_labels": "Etiquetas (Sensores técnicos 24/7)"
+          "safety_sensors_labels": "Etiquetas (Sensores técnicos 24/7)",
+          "show_sidebar_panel": "Mostrar el panel lateral en el menú izquierdo"
         }
       },
       "actuators": {
@@ -41,7 +42,8 @@
           "emergency_contact_labels": "Etiquetas (Contacto de emergencia)",
           "presence_simulation_entities": "Simulación de presencia (Luces / Enchufes)",
           "presence_simulation_labels": "Etiquetas (Simulación de presencia)"
-        }
+        },
+        "description": "Seleccione los dispositivos utilizados para alertar en caso de intrusión."
       },
       "logic": {
         "title": "Configuración de Alarma Domolink (3/3)",
@@ -70,7 +72,8 @@
           "entry_delay": "Retraso de entrada (segundos)",
           "siren_duration": "Duración de sirena",
           "chime_mode": "Modo timbre (Aviso de apertura al desarmar)"
-        }
+        },
+        "description": "Configure la lógica principal del sistema de alarma."
       }
     },
     "error": {
@@ -101,8 +104,10 @@
           "cameras": "Cámaras",
           "cameras_labels": "Etiquetas (Cámaras)",
           "safety_sensors": "Sensores técnicos 24/7 (Humo, Agua, Gas, CO)",
-          "safety_sensors_labels": "Etiquetas (Sensores técnicos 24/7)"
-        }
+          "safety_sensors_labels": "Etiquetas (Sensores técnicos 24/7)",
+          "show_sidebar_panel": "Mostrar el panel lateral en el menú izquierdo"
+        },
+        "description": "Seleccione los sensores que activarán la alarma."
       },
       "actuators": {
         "title": "Configuración de Alarma Domolink (2/3)",
@@ -122,7 +127,8 @@
           "emergency_contact_labels": "Etiquetas (Contacto de emergencia)",
           "presence_simulation_entities": "Simulación de presencia (Luces / Enchufes)",
           "presence_simulation_labels": "Etiquetas (Simulación de presencia)"
-        }
+        },
+        "description": "Seleccione los dispositivos utilizados para alertar en caso de intrusión."
       },
       "logic": {
         "title": "Configuración de Alarma Domolink (3/3)",
@@ -151,7 +157,12 @@
           "entry_delay": "Retraso de entrada (segundos)",
           "siren_duration": "Duración de sirena",
           "chime_mode": "Modo timbre (Aviso de apertura al desarmar)"
-        }
+        },
+        "description": "Configure la lógica principal del sistema de alarma."
+      },
+      "init": {
+        "title": "Configuración de Domolink Alarm",
+        "description": "Ajuste el comportamiento de la alarma sin reinstalar."
       }
     }
   },

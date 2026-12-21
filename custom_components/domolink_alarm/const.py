@@ -1,5 +1,5 @@
 DOMAIN = "domolink_alarm"
-VERSION = "3.0.7"
+VERSION = "3.0.9"
 
 CONF_SHOW_SIDEBAR_PANEL = "show_sidebar_panel"
 DEFAULT_SHOW_SIDEBAR_PANEL = True

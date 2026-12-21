@@ -20,7 +20,8 @@
           "cameras": "Kameras",
           "cameras_labels": "Etiketten (Kameras)",
           "safety_sensors": "Technische Sensoren 24/7 (Rauch, Wasser, Gas, CO)",
-          "safety_sensors_labels": "Etiketten (Technische Sensoren 24/7)"
+          "safety_sensors_labels": "Etiketten (Technische Sensoren 24/7)",
+          "show_sidebar_panel": "Seitenleiste im linken Menü anzeigen"
         }
       },
       "actuators": {
@@ -41,7 +42,8 @@
           "emergency_contact_labels": "Etiketten (Notfallkontakt)",
           "presence_simulation_entities": "Anwesenheitssimulation (Lichter / Steckdosen)",
           "presence_simulation_labels": "Etiketten (Anwesenheitssimulation)"
-        }
+        },
+        "description": "Wählen Sie die Geräte aus, die bei einem Einbruch alarmieren."
       },
       "logic": {
         "title": "Domolink-Alarm Konfiguration (3/3)",
@@ -70,7 +72,8 @@
           "entry_delay": "Eingangsverzögerung (Sekunden)",
           "siren_duration": "Sirenenlaufzeit",
           "chime_mode": "Gong-Modus (Öffnungston im unscharfen Zustand)"
-        }
+        },
+        "description": "Konfigurieren Sie die Kernlogik des Alarmsystems."
       }
     },
     "error": {
@@ -101,8 +104,10 @@
           "cameras": "Kameras",
           "cameras_labels": "Etiketten (Kameras)",
           "safety_sensors": "Technische Sensoren 24/7 (Rauch, Wasser, Gas, CO)",
-          "safety_sensors_labels": "Etiketten (Technische Sensoren 24/7)"
-        }
+          "safety_sensors_labels": "Etiketten (Technische Sensoren 24/7)",
+          "show_sidebar_panel": "Seitenleiste im linken Menü anzeigen"
+        },
+        "description": "Wählen Sie die Sensoren aus, die den Alarm auslösen."
       },
       "actuators": {
         "title": "Domolink-Alarm Konfiguration (2/3)",
@@ -122,7 +127,8 @@
           "emergency_contact_labels": "Etiketten (Notfallkontakt)",
           "presence_simulation_entities": "Anwesenheitssimulation (Lichter / Steckdosen)",
           "presence_simulation_labels": "Etiketten (Anwesenheitssimulation)"
-        }
+        },
+        "description": "Wählen Sie die Geräte aus, die bei einem Einbruch alarmieren."
       },
       "logic": {
         "title": "Domolink-Alarm Konfiguration (3/3)",
@@ -151,7 +157,12 @@
           "entry_delay": "Eingangsverzögerung (Sekunden)",
           "siren_duration": "Sirenenlaufzeit",
           "chime_mode": "Gong-Modus (Öffnungston im unscharfen Zustand)"
-        }
+        },
+        "description": "Konfigurieren Sie die Kernlogik des Alarmsystems."
+      },
+      "init": {
+        "title": "Domolink Alarm Einstellungen",
+        "description": "Passen Sie das Verhalten des Alarms ohne Neuinstallation an."
       }
     }
   },

@@ -41,7 +41,8 @@
           "emergency_contact_labels": "Labels (Emergency Contact)",
           "presence_simulation_entities": "Presence Simulation (Lights / Outlets)",
           "presence_simulation_labels": "Labels (Presence Simulation)"
-        }
+        },
+        "description": "Select the devices used to alert on intrusion."
       },
       "logic": {
         "title": "Domolink Alarm Configuration (3/3)",
@@ -70,7 +71,8 @@
           "entry_delay": "Entry Delay (seconds)",
           "siren_duration": "Siren Duration",
           "chime_mode": "Chime Mode (Open chime when disarmed)"
-        }
+        },
+        "description": "Configure the core logic of the alarm system."
       }
     },
     "error": {
@@ -103,7 +105,8 @@
           "cameras_labels": "Labels (Cameras)",
           "safety_sensors": "Technical Sensors 24/7 (Smoke, Water, Gas, CO)",
           "safety_sensors_labels": "Labels (Technical Sensors 24/7)"
-        }
+        },
+        "description": "Select the sensors that will trigger the alarm."
       },
       "actuators": {
         "title": "Domolink Alarm Configuration (2/3)",
@@ -123,7 +126,8 @@
           "emergency_contact_labels": "Labels (Emergency Contact)",
           "presence_simulation_entities": "Presence Simulation (Lights / Outlets)",
           "presence_simulation_labels": "Labels (Presence Simulation)"
-        }
+        },
+        "description": "Select the devices used to alert on intrusion."
       },
       "logic": {
         "title": "Domolink Alarm Configuration (3/3)",
@@ -152,7 +156,12 @@
           "entry_delay": "Entry Delay (seconds)",
           "siren_duration": "Siren Duration",
           "chime_mode": "Chime Mode (Open chime when disarmed)"
-        }
+        },
+        "description": "Configure the core logic of the alarm system."
+      },
+      "init": {
+        "title": "Domolink Alarm Settings",
+        "description": "Adjust alarm behaviour without reinstalling."
       }
     }
   },
